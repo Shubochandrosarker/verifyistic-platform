@@ -63,7 +63,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   const siblingBefore=(await send("Network.getCookies",{urls:["https://app.verifyistic.com/"]})).cookies.some(c=>c.name==="vrm_ga_cross"&&c.domain===".verifyistic.com");assert(siblingBefore);
   await ev("addEventListener('pagehide',()=>navigator.sendBeacon('https://www.google-analytics.com/g/collect?post_revoke_probe=1','probe'));true");
   await click("vrm-analytics-settings");
-  const pre=collect().length, beforeBlocked=blocked.length;
+  const pre=collect().length, beforeBlocked=blocked.length; assert.equal(pre,2); assert.deepEqual(collect().map(u=>[u.searchParams.get("en"),u.searchParams.get("dl")]),[["page_view",rootUrl],["page_view",rootUrl+"docs/"]]);
   await click("vrm-deny");await pause(1800);
   assert.equal(collect().length,pre,"measurement attempted during/after revoke");
   assert(!requests.some(u=>u.searchParams.has("post_revoke_probe")),"unload probe escaped CSP");
