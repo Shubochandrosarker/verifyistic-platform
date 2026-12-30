@@ -1,5 +1,5 @@
-import {consentScript,consentStyles} from "./marketing-consent.js";
-import {convert,wantsMarkdown} from "./public-markdown.js";
+import { consentScript, consentStyles } from "./marketing-consent.js";
+import { convert, wantsMarkdown } from "./public-markdown.js";
 const appUrl = "https://app.verifyistic.com";
 const apiUrl = "https://api.verifyistic.com";
 
@@ -14,39 +14,171 @@ const responseHeaders = {
 	"Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 };
 
-const publicAnalyticsCSP = responseHeaders["Content-Security-Policy"].replace("script-src 'unsafe-inline'","script-src 'unsafe-inline' https://www.googletagmanager.com").replace("img-src 'self' data:","img-src 'self' data: https://www.google-analytics.com https://region1.google-analytics.com").replace("connect-src 'self'","connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com");
+const publicAnalyticsCSP = responseHeaders["Content-Security-Policy"]
+	.replace(
+		"script-src 'unsafe-inline'",
+		"script-src 'unsafe-inline' https://www.googletagmanager.com",
+	)
+	.replace(
+		"img-src 'self' data:",
+		"img-src 'self' data: https://www.google-analytics.com https://region1.google-analytics.com",
+	)
+	.replace(
+		"connect-src 'self'",
+		"connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com",
+	);
 const canonicalOrigin = "https://verifyistic.com";
-const catalog = () => JSON.stringify({linkset:[{anchor:apiUrl,"service-doc":[{href:apiUrl+"/v1/docs",type:"text/html",title:"Developer documentation"}],"service-desc":[{href:apiUrl+"/v1/openapi.json",type:"application/json",title:"Public OpenAPI document (operations retain their authorization requirements)"}]}]},null,2)+"\n";
-const privatePath = /^\/(?:api|app|dashboard|auth|login|register|admin|checkout|billing|waiver|signer|sign|wp-admin|wp-json)(?:\/|$)/i;
-function canonicalUrl(url,path) { const target=new URL(canonicalOrigin+path);target.search=url.search;return target.toString(); }
-export default {
- async fetch(request) {
-  const url=new URL(request.url),head=request.method==="HEAD";
-  if(!["GET","HEAD"].includes(request.method))return new Response("Method Not Allowed",{status:405,headers:{Allow:"GET, HEAD"}});
-  if(url.hostname==="www.verifyistic.com")return Response.redirect(canonicalUrl(url,url.pathname),301);
-  const route=normalizePath(url.pathname);
-  if(route==="/sitemap.html")return Response.redirect(canonicalUrl(url,"/sitemap/"),301);
-  if(route==="/sitemap_index.xml")return Response.redirect(canonicalUrl(url,"/sitemap.xml"),301);
-  if(route==="/robots.txt")return textResponse("User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /api\nDisallow: /dashboard\nDisallow: /auth\nDisallow: /signer\nSitemap: https://verifyistic.com/sitemap.xml\n# Machine-readable product context: https://verifyistic.com/llms.txt\n",head);
-  if(route==="/sitemap.xml")return new Response(head?null:sitemap(),{headers:{"Content-Type":"application/xml; charset=UTF-8","X-Content-Type-Options":"nosniff"}});
-  if(route==="/llms.txt")return textResponse(llmsTxt(),head);
-  if(route==="/llms-full.txt")return textResponse(llmsFullTxt(),head);
-  if(route==="/.well-known/api-catalog")return new Response(head?null:catalog(),{headers:{"Content-Type":"application/linkset+json; charset=UTF-8","X-Content-Type-Options":"nosniff","Cache-Control":"public, max-age=300"}});
-  const routes={"/":landingPage,"/sitemap":htmlSitemapPage,"/pricing":()=>detailPage("pricing"),"/features":()=>detailPage("features"),"/use-cases":()=>detailPage("use-cases"),"/use-cases/shooting-ranges":()=>detailPage("shooting-ranges"),"/use-cases/ffl-retailers":()=>detailPage("ffl-retailers"),"/use-cases/firearms-instructors":()=>detailPage("firearms-instructors"),"/how-it-works":()=>detailPage("how-it-works"),"/compare":()=>detailPage("compare"),"/privacy-policy":()=>infoPage("Privacy policy",privacyContent(),"privacy-policy"),"/terms":()=>infoPage("Terms of service",termsContent(),"terms"),"/security":()=>infoPage("Security overview",securityContent(),"security"),"/docs":()=>infoPage("Developer documentation",docsContent(),"docs")};
-  const found=Object.hasOwn(routes,route);
-  const publicPath=route==="/"?"/":route+"/";
-  if(found&&url.pathname!==publicPath)return Response.redirect(canonicalUrl(url,publicPath),301);
-  const body=found?routes[route]():infoPage("Page not found",`<h2>The page is not available</h2><p>Return to the Verifyistic product site or open the dashboard to continue.</p><a class="button button-primary" href="/">Return home ${arrowIcon()}</a>`,null);
-  const status=found?200:404;
-  let decoded=url.pathname;try{decoded=decodeURIComponent(decoded)}catch{}
-  if(!privatePath.test(decoded)&&wantsMarkdown(request.headers.get("Accept")||"")){
-   const md=convert(body,canonicalOrigin+(found?publicPath:"/"));
-   return new Response(head?null:(found?`Source: ${canonicalOrigin+publicPath}\n\n`:"")+md,{status,headers:{...responseHeaders,"Content-Type":"text/markdown; charset=UTF-8","Vary":"Accept","Cache-Control":"no-store",...(found?{}:{"X-Robots-Tag":"noindex"})}});
-  }
-  return new Response(head?null:body,{status,headers:{...responseHeaders,Vary:"Accept",...(found?{"Content-Security-Policy":publicAnalyticsCSP}:{"X-Robots-Tag":"noindex","Cache-Control":"no-store"})}});
- }
+const catalog = () => {
+	const result = JSON.stringify(
+		{
+			linkset: [
+				{
+					anchor: apiUrl,
+					"service-doc": [
+						{
+							href: `${apiUrl}/v1/docs`,
+							type: "text/html",
+							title: "Developer documentation",
+						},
+					],
+					"service-desc": [
+						{
+							href: `${apiUrl}/v1/openapi.json`,
+							type: "application/json",
+							title:
+								"Public OpenAPI document (operations retain their authorization requirements)",
+						},
+					],
+				},
+			],
+		},
+		null,
+		2,
+	);
+	return `${result}\n`;
 };
-function textResponse(body,head=false){return new Response(head?null:body,{headers:{"Content-Type":"text/plain; charset=UTF-8","Cache-Control":"public, max-age=300, s-maxage=3600","X-Content-Type-Options":"nosniff"}});}
+const privatePath =
+	/^\/(?:api|app|dashboard|auth|login|register|admin|checkout|billing|waiver|signer|sign|wp-admin|wp-json)(?:\/|$)/i;
+function canonicalUrl(url, path) {
+	const target = new URL(canonicalOrigin + path);
+	target.search = url.search;
+	return target.toString();
+}
+export default {
+	async fetch(request) {
+		const url = new URL(request.url);
+		const head = request.method === "HEAD";
+		if (!["GET", "HEAD"].includes(request.method))
+			return new Response("Method Not Allowed", {
+				status: 405,
+				headers: { Allow: "GET, HEAD" },
+			});
+		if (url.hostname === "www.verifyistic.com")
+			return Response.redirect(canonicalUrl(url, url.pathname), 301);
+		const route = normalizePath(url.pathname);
+		if (route === "/sitemap.html")
+			return Response.redirect(canonicalUrl(url, "/sitemap/"), 301);
+		if (route === "/sitemap_index.xml")
+			return Response.redirect(canonicalUrl(url, "/sitemap.xml"), 301);
+		if (route === "/robots.txt")
+			return textResponse(
+				"User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /api\nDisallow: /dashboard\nDisallow: /auth\nDisallow: /signer\nSitemap: https://verifyistic.com/sitemap.xml\n# Machine-readable product context: https://verifyistic.com/llms.txt\n",
+				head,
+			);
+		if (route === "/sitemap.xml")
+			return new Response(head ? null : sitemap(), {
+				headers: {
+					"Content-Type": "application/xml; charset=UTF-8",
+					"X-Content-Type-Options": "nosniff",
+				},
+			});
+		if (route === "/llms.txt") return textResponse(llmsTxt(), head);
+		if (route === "/llms-full.txt") return textResponse(llmsFullTxt(), head);
+		if (route === "/.well-known/api-catalog")
+			return new Response(head ? null : catalog(), {
+				headers: {
+					"Content-Type": "application/linkset+json; charset=UTF-8",
+					"X-Content-Type-Options": "nosniff",
+					"Cache-Control": "public, max-age=300",
+				},
+			});
+		const routes = {
+			"/": landingPage,
+			"/sitemap": htmlSitemapPage,
+			"/pricing": () => detailPage("pricing"),
+			"/features": () => detailPage("features"),
+			"/use-cases": () => detailPage("use-cases"),
+			"/use-cases/shooting-ranges": () => detailPage("shooting-ranges"),
+			"/use-cases/ffl-retailers": () => detailPage("ffl-retailers"),
+			"/use-cases/firearms-instructors": () =>
+				detailPage("firearms-instructors"),
+			"/how-it-works": () => detailPage("how-it-works"),
+			"/compare": () => detailPage("compare"),
+			"/privacy-policy": () =>
+				infoPage("Privacy policy", privacyContent(), "privacy-policy"),
+			"/terms": () => infoPage("Terms of service", termsContent(), "terms"),
+			"/security": () =>
+				infoPage("Security overview", securityContent(), "security"),
+			"/docs": () => infoPage("Developer documentation", docsContent(), "docs"),
+		};
+		const found = Object.hasOwn(routes, route);
+		const publicPath = route === "/" ? "/" : `${route}/`;
+		if (found && url.pathname !== publicPath)
+			return Response.redirect(canonicalUrl(url, publicPath), 301);
+		const body = found
+			? routes[route]()
+			: infoPage(
+					"Page not found",
+					`<h2>The page is not available</h2><p>Return to the Verifyistic product site or open the dashboard to continue.</p><a class="button button-primary" href="/">Return home ${arrowIcon()}</a>`,
+					null,
+				);
+		const status = found ? 200 : 404;
+		let decoded = url.pathname;
+		try {
+			decoded = decodeURIComponent(decoded);
+		} catch {}
+		if (
+			!privatePath.test(decoded) &&
+			wantsMarkdown(request.headers.get("Accept") || "")
+		) {
+			const md = convert(body, canonicalOrigin + (found ? publicPath : "/"));
+			return new Response(
+				head
+					? null
+					: (found ? `Source: ${canonicalOrigin + publicPath}\n\n` : "") + md,
+				{
+					status,
+					headers: {
+						...responseHeaders,
+						"Content-Type": "text/markdown; charset=UTF-8",
+						Vary: "Accept",
+						"Cache-Control": "no-store",
+						...(found ? {} : { "X-Robots-Tag": "noindex" }),
+					},
+				},
+			);
+		}
+		return new Response(head ? null : body, {
+			status,
+			headers: {
+				...responseHeaders,
+				Vary: "Accept",
+				...(found
+					? { "Content-Security-Policy": publicAnalyticsCSP }
+					: { "X-Robots-Tag": "noindex", "Cache-Control": "no-store" }),
+			},
+		});
+	},
+};
+function textResponse(body, head = false) {
+	return new Response(head ? null : body, {
+		headers: {
+			"Content-Type": "text/plain; charset=UTF-8",
+			"Cache-Control": "public, max-age=300, s-maxage=3600",
+			"X-Content-Type-Options": "nosniff",
+		},
+	});
+}
 function normalizePath(pathname) {
 	return pathname.length > 1 && pathname.endsWith("/")
 		? pathname.slice(0, -1)
@@ -54,8 +186,11 @@ function normalizePath(pathname) {
 }
 
 function layout(content, title, description, path = "/", structuredData = "") {
-	const canonical = path===null?null:`https://verifyistic.com${path === "/" ? "/" : `${path}/`}`;
-	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><meta name="description" content="${description}">${canonical?`<link rel="canonical" href="${canonical}">`:`<meta name="robots" content="noindex,follow">`}<meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}">${canonical?`<meta property="og:url" content="${canonical}">`:""}${canonical===canonicalOrigin+"/"||canonical===canonicalOrigin+"/docs/"?`<link rel="api-catalog" type="application/linkset+json" href="${canonicalOrigin}/.well-known/api-catalog">`:""}<meta name="twitter:card" content="summary"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}"><style>${styles}${canonical?consentStyles:""}</style>${structuredData ? `<script type="application/ld+json">${structuredData}</script>` : ""}</head><body>${content}${canonical?("<script>"+consentScript+"</script>"):""}</body></html>`;
+	const canonical =
+		path === null
+			? null
+			: `https://verifyistic.com${path === "/" ? "/" : `${path}/`}`;
+	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><meta name="description" content="${description}">${canonical ? `<link rel="canonical" href="${canonical}">` : `<meta name="robots" content="noindex,follow">`}<meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}">${canonical ? `<meta property="og:url" content="${canonical}">` : ""}${canonical === `${canonicalOrigin}/` || canonical === `${canonicalOrigin}/docs/` ? `<link rel="api-catalog" type="application/linkset+json" href="${canonicalOrigin}/.well-known/api-catalog">` : ""}<meta name="twitter:card" content="summary"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}"><style>${styles}${canonical ? consentStyles : ""}</style>${structuredData ? `<script type="application/ld+json">${structuredData}</script>` : ""}</head><body>${content}${canonical ? `<script>${consentScript}</script>` : ""}</body></html>`;
 }
 
 function landingPage(initialSection = "") {
@@ -592,7 +727,7 @@ function infoPage(title, content, slug) {
 		`<header class="site-header"><div class="nav-shell"><a class="brand" href="/"><span class="brand-mark">${shieldIcon()}</span><span>Verify<span class="accent">istic</span></span><span class="product">SIGN</span></a><a class="button small" href="/">Back to site ${arrowIcon()}</a></div></header><main class="info shell"><span class="kicker">Verifyistic trust center</span><h1>${title}</h1><p class="lead">Clear product information for businesses evaluating digital waiver and e-signature workflows.</p><div class="info-copy">${content}</div></main><footer><div class="shell footer-bottom"><span>© 2026 WordPressistic LLC</span><span>Verifyistic is software, not legal advice.</span></div></footer>`,
 		`Verifyistic — ${title}`,
 		`${title} for Verifyistic Sign.`,
-		slug===null?null:`/${slug}`,
+		slug === null ? null : `/${slug}`,
 	);
 }
 function privacyContent() {
@@ -676,7 +811,7 @@ const publicUrls = [
 ];
 
 function sitemap() {
-	return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...publicUrls,["/sitemap/"]].map(([path]) => `<url><loc>https://verifyistic.com${path}</loc></url>`).join("")}</urlset>`;
+	return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...publicUrls, ["/sitemap/"]].map(([path]) => `<url><loc>https://verifyistic.com${path}</loc></url>`).join("")}</urlset>`;
 }
 
 function htmlSitemapPage() {
