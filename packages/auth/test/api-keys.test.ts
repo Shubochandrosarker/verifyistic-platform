@@ -1,6 +1,6 @@
 import { createInMemoryDatabase } from "@verifyistic/database/testing";
 import type { TenantContext } from "@verifyistic/tenancy";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiKeyService } from "../src/api-keys.js";
 import {
 	ROLES,
@@ -115,33 +115,45 @@ describe("ApiKeyService", () => {
 
 	it("rejects garbage, wrong-hash, revoked, and expired keys", async () => {
 		let now = new Date("2026-09-19T12:00:00Z");
-		const { service } = await makeService(() => now);
-		const { raw } = await service.create(orgA, {
-			name: "k",
-			scopes: ["sites:read"],
-			expiresInDays: 1,
-		});
+		// The service currently creates expiry using Date.now(), while verification
+		// uses the injected clock. Keep both fixture clocks aligned independently
+		// of the real date, and restore Date even if an assertion fails.
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(now);
+		try {
+			const { service } = await makeService(() => now);
+			const { raw, record } = await service.create(orgA, {
+				name: "k",
+				scopes: ["sites:read"],
+				expiresInDays: 1,
+			});
+			expect(record.expires_at).toBe("2026-09-20T12:00:00.000Z");
+			expect(await service.verify(raw)).toBeDefined();
+			expect(await service.verify("not-a-key")).toBeUndefined();
+			expect(
+				await service.verify("vfy_live_totallywrongvalue0000"),
+			).toBeUndefined();
 
-		expect(await service.verify("not-a-key")).toBeUndefined();
-		expect(
-			await service.verify("vfy_live_totallywrongvalue0000"),
-		).toBeUndefined();
+			// Expired: advance both clocks past expires_in_days.
+			now = new Date("2026-09-25T12:00:00Z");
+			vi.setSystemTime(now);
+			expect(await service.verify(raw)).toBeUndefined();
 
-		// Expired: advance the clock past expires_in_days.
-		now = new Date("2026-09-25T12:00:00Z");
-		expect(await service.verify(raw)).toBeUndefined();
-
-		// Revoked: create another, revoke it, expect verification to fail.
-		now = new Date("2026-09-19T12:00:00Z");
-		const second = await service.create(orgA, {
-			name: "k2",
-			scopes: ["sites:read"],
-		});
-		await service.revoke(orgA, second.record.id);
-		expect(await service.verify(second.raw)).toBeUndefined();
-		expect(
-			(await service.get(orgA, second.record.id))?.revoked_at,
-		).not.toBeNull();
+			// Revoked: create another, revoke it, expect verification to fail.
+			now = new Date("2026-09-19T12:00:00Z");
+			vi.setSystemTime(now);
+			const second = await service.create(orgA, {
+				name: "k2",
+				scopes: ["sites:read"],
+			});
+			await service.revoke(orgA, second.record.id);
+			expect(await service.verify(second.raw)).toBeUndefined();
+			expect(
+				(await service.get(orgA, second.record.id))?.revoked_at,
+			).not.toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("is tenant-enforced: another organization's key id is invisible", async () => {
