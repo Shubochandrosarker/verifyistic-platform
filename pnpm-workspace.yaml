@@ -6,3 +6,7 @@ packages:
 allowBuilds:
   '@biomejs/biome': true
   esbuild: true
+namedRegistries:
+  socket-fa995b53: https://patch.socket.dev/patch/npm/tinypool/1.1.1/f2df6a18-b81a-4c86-92c5-fe1dfb4d4fbe/fa995b53-35a6-4156-9bd7-31b56636ac9f/
+overrides:
+  'tinypool@1.1.1': 'socket-fa995b53:1.1.1'
